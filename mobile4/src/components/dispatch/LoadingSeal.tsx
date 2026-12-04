@@ -7,7 +7,7 @@ import { useLoading } from '@/contexts/LoadingContext';
 import { domainApi } from '@/services/domain';
 
 export function LoadingSeal() {
-  const { activeSession } = useLoading();
+  const { activeSession, refresh: refreshSessions } = useLoading();
   const [seal, setSeal] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -32,8 +32,9 @@ export function LoadingSeal() {
         seal_number: seal.trim(),
         outcome: 'DISPATCHED',
       });
+      await refreshSessions();
+      router.replace('/loading');
       Alert.alert('Dispatch complete', 'The load has been finalised and dispatched.');
-      router.push('/dispatch');
     } catch (cause) {
       Alert.alert('Dispatch failed', cause instanceof Error ? cause.message : 'Unable to finalise.');
     } finally {

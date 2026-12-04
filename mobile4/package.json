@@ -13,8 +13,10 @@
     "postinstall": "patch-package"
   },
   "dependencies": {
+    "@react-native-community/datetimepicker": "9.2.1",
     "expo": "~58.0.20",
     "expo-camera": "~58.0.14",
+    "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.13",
     "expo-file-system": "~58.0.14",
     "expo-font": "~58.0.12",

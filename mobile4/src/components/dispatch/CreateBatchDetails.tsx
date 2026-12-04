@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { View, Text, TextInput } from 'react-native';
 import { router } from 'expo-router';
 
@@ -12,8 +13,32 @@ import { StepActions } from './StepActions';
 
 export function CreateBatchDetails() {
   const { items, updateItem } = useBatchCreation();
-  const { refresh } = useAppData();
+  const { refresh, shelfLocations, warehouseByShelfLocation, warehouses } = useAppData();
   const { refreshing, refresh: onRefresh } = usePullRefresh(refresh);
+
+  // Give every product a location automatically on entry. Already-picked
+  // locations are kept, and each auto-assigned slot is used only once.
+  useEffect(() => {
+    if (!shelfLocations.length) return;
+    const used = new Set(
+      items
+        .map((item) => item.shelfLocationId)
+        .filter((id): id is string | number => id != null)
+        .map(String),
+    );
+    const fallbackWarehouse = warehouses[0]?.id ?? 0;
+
+    for (const item of items) {
+      if (item.shelfLocationId != null) continue;
+      const next = shelfLocations.find((location) => !used.has(String(location.id)));
+      if (!next) break;
+      used.add(String(next.id));
+      updateItem(item.product.id, {
+        shelfLocationId: next.id,
+        warehouseId: warehouseByShelfLocation[next.id] ?? fallbackWarehouse,
+      });
+    }
+  }, [items, shelfLocations, warehouseByShelfLocation, warehouses, updateItem]);
 
   return (
     <WorkflowShell refreshing={refreshing} onRefresh={onRefresh}>

@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { View, Text, Pressable, ActivityIndicator, Alert } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { QrCode } from 'lucide-react-native';
 
@@ -18,6 +18,13 @@ export function LoadingScan({ complete = false }: { complete?: boolean }) {
     [activeSession?.id],
   );
   const [busy, setBusy] = useState(false);
+  const [scanFeedback, setScanFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  useEffect(() => {
+    if (scanFeedback?.type !== 'error') return;
+    const timeout = setTimeout(() => setScanFeedback(null), 1000);
+    return () => clearTimeout(timeout);
+  }, [scanFeedback]);
 
   const refreshAll = useCallback(async () => {
     await Promise.allSettled([refresh(), refreshSessions()]);
@@ -25,26 +32,36 @@ export function LoadingScan({ complete = false }: { complete?: boolean }) {
 
   const session = data?.session ?? activeSession;
   const events = data?.events ?? [];
+  const qrValues = (session?.qr_values ?? []).filter(Boolean);
   const scanned = session?.scanned ?? 0;
   const total = session?.total ?? 0;
+  const expectedQrCount = qrValues.length || total;
+  const allQrCodesScanned = expectedQrCount > 0 && scanned >= expectedQrCount;
+  const scanningStopped = complete || allQrCodesScanned;
   const percent = total ? Math.round((scanned / total) * 100) : 0;
 
   const handleScan = async (qrValue: string) => {
-    if (!activeSession || busy || complete) return;
+    if (!activeSession || busy || scanningStopped) return;
+    setScanFeedback(null);
     setBusy(true);
     try {
       const result = await domainApi.scan(activeSession.id, qrValue);
       if (result.result === 'OK') {
-        Alert.alert('Scanned', `${result.scanned}/${result.total} units loaded.`);
+        setScanFeedback({
+          type: 'success',
+          message: `Scanned successfully. ${result.scanned}/${result.total} units loaded.`,
+        });
       } else if (result.result === 'DUPLICATE') {
-        Alert.alert('Duplicate QR', 'This QR code was already scanned.');
+        setScanFeedback({ type: 'error', message: 'Duplicate QR code. This code was already scanned.' });
       } else {
-        Alert.alert('Scan rejected', result.error ?? result.result);
+        setScanFeedback({ type: 'error', message: result.error ?? `Scan rejected: ${result.result}` });
       }
-      await reload();
-      await refreshSessions();
+      await Promise.allSettled([reload(), refreshSessions()]);
     } catch (cause) {
-      Alert.alert('Scan failed', cause instanceof Error ? cause.message : 'Unable to scan QR.');
+      setScanFeedback({
+        type: 'error',
+        message: cause instanceof Error ? cause.message : 'Unable to scan QR.',
+      });
     } finally {
       setBusy(false);
     }
@@ -83,28 +100,45 @@ export function LoadingScan({ complete = false }: { complete?: boolean }) {
         </View>
       </View>
 
-      {complete || busy ? null : <QrScanner onScan={handleScan} label="Enter QR value to scan" />}
+      {scanningStopped ? null : (
+        <QrScanner
+          onScan={handleScan}
+          label="Enter QR value to scan"
+          feedback={scanFeedback}
+          disabled={busy}
+        />
+      )}
+      {allQrCodesScanned ? (
+        <View className="mt-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3">
+          <Text className="text-sm font-lexend-semibold text-green-700">
+            All {expectedQrCount} QR codes have been scanned. Camera scanning stopped.
+          </Text>
+        </View>
+      ) : null}
       {isLoading ? <ActivityIndicator className="mt-4" color="#0b218c" /> : null}
 
       <Pressable
-        onPress={complete ? () => router.push('/loading/seal') : () => router.push('/loading/complete')}
-        className={`mt-5 h-12 items-center justify-center rounded-xl ${complete ? 'bg-[#0ba178]' : 'bg-[#d33b4a]'}`}>
+        onPress={scanningStopped ? () => router.push('/loading/seal') : () => router.push('/loading/complete')}
+        className={`mt-5 h-12 items-center justify-center rounded-xl ${scanningStopped ? 'bg-[#0ba178]' : 'bg-[#d33b4a]'}`}>
         <Text className="text-base font-lexend-semibold text-white">
-          {complete ? 'Seal & Finalize' : 'Stop Scanning'}
+          {scanningStopped ? 'Seal & Finalize' : 'Stop Scanning'}
         </Text>
       </Pressable>
 
-      {complete ? null : (
+      {scanningStopped ? null : (
         <View className="mt-4 min-h-36 rounded-2xl border border-[#e6e9f2] bg-canvas p-4">
           <View className="flex-row items-center gap-2">
             <QrCode size={16} color="#6d5ae0" />
-            <Text className="text-sm font-lexend-semibold text-ink">Products To Scan</Text>
+            <Text className="text-sm font-lexend-semibold text-ink">QR Codes To Scan</Text>
           </View>
-          {(session?.order_lines ?? []).map((line, index) => (
-            <Text key={index} className="mt-2 text-xs font-lexend text-muted">
-              {String(line.batch_number ?? line.batch_id)} × {line.quantity}
+          {qrValues.map((qrValue, index) => (
+            <Text key={`${qrValue}-${index}`} selectable className="mt-2 text-xs font-lexend text-muted">
+              {qrValue}
             </Text>
           ))}
+          {qrValues.length === 0 ? (
+            <Text className="mt-2 text-xs font-lexend text-muted">No QR codes are assigned to this order.</Text>
+          ) : null}
         </View>
       )}
 

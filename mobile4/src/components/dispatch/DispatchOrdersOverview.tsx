@@ -23,8 +23,50 @@ function label(status: string) {
 export function DispatchOrdersOverview() {
   const { data, isLoading, isRefreshing, error, reload, refresh } = useAsyncData(domainApi.dispatchOrders);
   const [query, setQuery] = useState('');
+  const [eligibleCount, setEligibleCount] = useState<number | null>(null);
+  const [eligibilityError, setEligibilityError] = useState<string | null>(null);
+  const [isCheckingEligibility, setIsCheckingEligibility] = useState(true);
+  const [isRefreshingScreen, setIsRefreshingScreen] = useState(false);
 
-  useFocusEffect(useCallback(() => { void reload(); }, [reload]));
+  const refreshEligibility = useCallback(async () => {
+    setIsCheckingEligibility(true);
+    setEligibilityError(null);
+    try {
+      const result = await domainApi.eligibleBatches();
+      const eligible = (result.children ?? []).filter((row) => {
+        const remaining = Number(row.available_quantity ?? row.quantity ?? 0);
+        return remaining > 0 && row.qr_printed === true;
+      });
+      setEligibleCount(eligible.length);
+    } catch (cause: unknown) {
+      setEligibleCount(null);
+      setEligibilityError(cause instanceof Error ? cause.message : 'Unable to check available batches.');
+    } finally {
+      setIsCheckingEligibility(false);
+    }
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    setIsRefreshingScreen(true);
+    try {
+      await Promise.all([refresh(), refreshEligibility()]);
+    } finally {
+      setIsRefreshingScreen(false);
+    }
+  }, [refresh, refreshEligibility]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+      setEligibleCount(null);
+      setEligibilityError(null);
+      void refreshEligibility();
+      const interval = setInterval(() => {
+        void refreshEligibility();
+      }, 30_000);
+      return () => clearInterval(interval);
+    }, [reload, refreshEligibility]),
+  );
 
   const orders = useMemo(() => {
     const all = data ?? [];
@@ -42,7 +84,11 @@ export function DispatchOrdersOverview() {
   return (
     <>
       <AppHeader title="Dispatch orders" />
-      <ScreenContainer edges={[]} scroll refreshing={isRefreshing} onRefresh={refresh}>
+      <ScreenContainer
+        edges={[]}
+        scroll
+        refreshing={isRefreshing || isRefreshingScreen}
+        onRefresh={refreshAll}>
         <View className="px-5 pt-6">
           <ScreenTitle>{'All Dispatch\nOrders'}</ScreenTitle>
 
@@ -53,11 +99,31 @@ export function DispatchOrdersOverview() {
           </View>
 
           <Pressable
-            onPress={() => router.push('/dispatch/create')}
-            className="mt-6 h-14 flex-row items-center justify-center gap-2 rounded-2xl bg-[#0ba178]">
+            onPress={() => {
+              if (isCheckingEligibility || eligibleCount === null || eligibleCount === 0) return;
+              router.push('/dispatch/create');
+            }}
+            disabled={isCheckingEligibility || eligibleCount === null || eligibleCount === 0}
+            className={`mt-6 h-14 flex-row items-center justify-center gap-2 rounded-2xl bg-[#0ba178] ${
+              isCheckingEligibility || eligibleCount === null || eligibleCount === 0 ? 'opacity-50' : ''
+            }`}>
             <Plus size={20} color="#ffffff" />
-            <Text className="text-base font-lexend-semibold text-white">Create new batch</Text>
+            <Text className="text-base font-lexend-semibold text-white">Create new Dispatch</Text>
           </Pressable>
+          {!isCheckingEligibility && eligibleCount === 0 ? (
+            <>
+              <Text className="mt-2 text-center text-xs font-lexend-semibold text-red-600">
+                No batches available to create dispatch orders.
+              </Text>
+              <Text className="mt-2 text-center text-xs font-lexend-semibold text-red-600">
+                Please wait for QC approval and QR printing in the web app.
+              </Text>
+            </>
+          ) : eligibilityError ? (
+            <Text className="mt-2 text-center text-xs font-lexend-semibold text-red-600">
+              Unable to check available batches: {eligibilityError}
+            </Text>
+          ) : null}
 
           <TextInput
             value={query}
@@ -66,40 +132,45 @@ export function DispatchOrdersOverview() {
             className="mt-5 h-12 rounded-xl bg-[#eef1f7] px-4 font-lexend text-ink"
           />
 
-          <View className="mt-7">
-            <SectionHeading>Recent Orders</SectionHeading>
-          </View>
+          {(data?.length ?? 0) > 0 || isLoading || error ? (
+            <View className="mt-7">
+              <SectionHeading>Recent Orders</SectionHeading>
+            </View>
+          ) : null}
 
           {isLoading ? (
             <ActivityIndicator className="mt-6" color="#0b218c" />
           ) : error ? (
             <Text className="mt-6 text-center text-sm text-red-600" onPress={reload}>{error}</Text>
-          ) : (
+          ) : (data?.length ?? 0) > 0 ? (
             <View className="mt-3 overflow-hidden rounded-2xl border border-[#e6e9f2] bg-canvas">
-              {orders.map((order, index) => (
-                <Pressable
-                  key={order.id}
-                  onPress={() => router.push(`/dispatch/${order.id}`)}
-                  className={`flex-row items-center gap-3 px-4 py-3 ${
-                    index !== orders.length - 1 ? 'border-b border-[#e6e9f2]' : ''
-                  }`}>
-                  <View className="flex-1">
-                    <View className="flex-row items-center gap-2">
-                      <Text className="text-xs font-lexend-semibold text-ink">Order #{order.order_number}</Text>
-                      <StatusPill>{label(order.status)}</StatusPill>
+              {orders.length === 0 ? (
+                <Text className="p-6 text-center text-sm text-muted">No orders found.</Text>
+              ) : (
+                orders.map((order, index) => (
+                  <Pressable
+                    key={order.id}
+                    onPress={() => router.push(`/dispatch/${order.id}`)}
+                    className={`flex-row items-center gap-3 px-4 py-3 ${
+                      index !== orders.length - 1 ? 'border-b border-[#e6e9f2]' : ''
+                    }`}>
+                    <View className="flex-1">
+                      <View className="flex-row items-center gap-2">
+                        <Text className="text-xs font-lexend-semibold text-ink">Order #{order.order_number}</Text>
+                        <StatusPill>{label(order.status)}</StatusPill>
+                      </View>
+                      <Text className="mt-1 text-[11px] font-lexend text-muted">
+                        {order.client_name ?? 'Client'} · {order.quantity ?? 0} units
+                      </Text>
                     </View>
-                    <Text className="mt-1 text-[11px] font-lexend text-muted">
-                      {order.client_name ?? 'Client'} · {order.quantity ?? 0} units
-                    </Text>
-                  </View>
-                  <View className="h-8 w-8 items-center justify-center rounded-full bg-[#0ba178]">
-                    <ArrowRight size={16} color="#ffffff" />
-                  </View>
-                </Pressable>
-              ))}
-              {orders.length === 0 ? <Text className="p-6 text-center text-sm text-muted">No orders found.</Text> : null}
+                    <View className="h-8 w-8 items-center justify-center rounded-full bg-[#0ba178]">
+                      <ArrowRight size={16} color="#ffffff" />
+                    </View>
+                  </Pressable>
+                ))
+              )}
             </View>
-          )}
+          ) : null}
 
           <View className="h-28" />
         </View>

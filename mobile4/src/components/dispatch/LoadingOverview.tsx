@@ -1,4 +1,4 @@
-import { View, Text, Pressable, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, Image, ActivityIndicator, Alert } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 
@@ -17,6 +17,7 @@ export function LoadingOverview() {
   useFocusEffect(useCallback(() => { void reload(); }, [reload]));
 
   const approved = (orders ?? []).filter((order) => order.status === 'APPROVED');
+  const hasOrders = (orders?.length ?? 0) > 0;
 
   const start = async (orderId: string | number) => {
     try {
@@ -43,14 +44,28 @@ export function LoadingOverview() {
             <ActivityIndicator className="mt-8" color="#0b218c" />
           ) : error ? (
             <Text className="mt-8 text-center text-sm text-red-600" onPress={reload}>{error}</Text>
-          ) : (
+          ) : approved.length > 0 ? (
             <View className="mt-5 gap-4">
               {approved.map((order) => (
                 <LoadingOrderCard key={order.id} order={order} onStart={() => start(order.id)} />
               ))}
-              {approved.length === 0 ? (
-                <Text className="mt-6 text-center text-sm text-muted">No orders are ready to load.</Text>
-              ) : null}
+            </View>
+          ) : (
+            <View className="items-center justify-center px-2" style={{ minHeight: 500 }}>
+              <Image
+                source={require('../../../assets/LoadingAndScanningPlaceholder.png')}
+                resizeMode="contain"
+                accessibilityLabel="Barcode scanner illustration"
+                style={{ width: '100%', maxWidth: 340, height: 230 }}
+              />
+              <Text className="mt-2 text-center text-xl font-lexend-bold text-brand">
+                No Loading in Progress
+              </Text>
+              <Text className="mt-2 max-w-72 text-center text-sm font-lexend leading-5 text-muted">
+                {hasOrders
+                  ? 'Approved dispatch orders will appear here when they are ready. Start loading an order to scan its QR codes.'
+                  : 'Start loading an approved dispatch order to scan its QR codes and barcodes.'}
+              </Text>
             </View>
           )}
 

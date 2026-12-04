@@ -9,4 +9,5 @@ export const printInitial = implementation.printInitial;
 export const reportPrintResult = implementation.reportPrintResult;
 export const list = implementation.list;
 export const getById = implementation.getById;
+export const getGroupById = implementation.getGroupById;
 export const reprint = implementation.reprint;

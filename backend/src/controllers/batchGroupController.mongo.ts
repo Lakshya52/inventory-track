@@ -78,7 +78,7 @@ export async function createGroup(req: Request, res: Response): Promise<void> {
   }
   const productMap = new Map<string, any>();
   for (const item of items) {
-    const product = await ctx.findOne('products', { id: item.product_id, tenant_id: req.user!.tenantId, is_active: 1, ...df }, { projection: { _id: 0, id: 1, name: 1, sku: 1 } });
+    const product = await ctx.findOne('products', { id: item.product_id, tenant_id: req.user!.tenantId, is_active: 1, ...df }, { projection: { _id: 0, id: 1, name: 1, sku: 1, grade: 1 } });
     if (!product) { res.status(404).json({ error: `Product ${item.product_id} was not found` }); return; }
     const warehouse = item.warehouse_id
       ? await ctx.findOne('warehouses', { id: item.warehouse_id, tenant_id: req.user!.tenantId, is_active: 1, ...df }, { projection: { _id: 0, id: 1, name: 1, capacity: 1 } })
@@ -202,7 +202,7 @@ export async function createGroup(req: Request, res: Response): Promise<void> {
           return {
             id: labelIds[labelIndex], qr_value: doc.qr_value, serial_no: labelIndex + 1,
             batch_number: batchNumber, child_batch_number: childNumbers[labelIndex],
-            product_name: product.name, product_sku: product.sku,
+            product_name: product.name, product_sku: product.sku, grade_name: product.grade ?? null,
             package_quantity: item.package_quantity, uom: item.uom, quantity: item.quantity,
             warehouse_name: product.warehouse_name, storage_location_id: String(location.shelf_location_id),
             storage_location: location.location_code, print_count: 0,
@@ -216,7 +216,7 @@ export async function createGroup(req: Request, res: Response): Promise<void> {
             package_quantity: item.package_quantity, uom: item.uom,
             shelf_location_id: location.shelf_location_id, location_code: location.location_code,
             warehouse_name: product.warehouse_name,
-            qr_job: { id: jobId, job_code: jobCode, product_name: product.name, product_sku: product.sku, quantity: item.quantity },
+            qr_job: { id: jobId, job_code: jobCode, product_name: product.name, product_sku: product.sku, grade_name: product.grade ?? null, quantity: item.quantity },
             labels: [labels[serial]],
           };
         }));

@@ -6,9 +6,13 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 export function QrScanner({
   onScan,
   label = 'Enter QR value',
+  feedback,
+  disabled = false,
 }: {
   onScan: (value: string) => void;
   label?: string;
+  feedback?: { type: 'success' | 'error'; message: string } | null;
+  disabled?: boolean;
 }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [manual, setManual] = useState('');
@@ -20,6 +24,7 @@ export function QrScanner({
   }, [permission, requestPermission]);
 
   const handleBarcode = (data: string) => {
+    if (disabled) return;
     const now = Date.now();
     if (lastRef.current?.value === data && now - lastRef.current.at < 2000) return;
     lastRef.current = { value: data, at: now };
@@ -50,25 +55,43 @@ export function QrScanner({
           style={{ flex: 1 }}
           facing="back"
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          onBarcodeScanned={cooldown ? undefined : (result) => handleBarcode(result.data)}
+          onBarcodeScanned={disabled || cooldown ? undefined : (result) => handleBarcode(result.data)}
         />
       </View>
+
+      {feedback ? (
+        <View
+          accessibilityLiveRegion="polite"
+          className={`mt-3 rounded-xl border px-4 py-3 ${
+            feedback.type === 'error'
+              ? 'border-red-200 bg-red-50'
+              : 'border-green-200 bg-green-50'
+          }`}>
+          <Text className={`text-sm font-lexend-semibold ${
+            feedback.type === 'error' ? 'text-red-700' : 'text-green-700'
+          }`}>
+            {feedback.message}
+          </Text>
+        </View>
+      ) : null}
 
       <View className="mt-4 flex-row gap-2">
         <TextInput
           value={manual}
           onChangeText={setManual}
           placeholder={label}
+          editable={!disabled}
           className="h-12 flex-1 rounded-xl border border-[#dfe3ee] bg-canvas px-4 font-lexend text-ink"
         />
         <Pressable
+          disabled={disabled}
           onPress={() => {
             if (manual.trim()) {
               handleBarcode(manual.trim());
               setManual('');
             }
           }}
-          className="h-12 items-center justify-center rounded-xl bg-brand px-5">
+          className={`h-12 items-center justify-center rounded-xl bg-brand px-5 ${disabled ? 'opacity-50' : ''}`}>
           <Text className="text-sm font-lexend-semibold text-white">Submit</Text>
         </Pressable>
       </View>

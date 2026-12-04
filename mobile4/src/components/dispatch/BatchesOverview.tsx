@@ -93,7 +93,7 @@ export function BatchesOverview() {
                     products={products || 'Batch'}
                     meta={`${group.total_quantity ?? 0} units · ${String(group.created_at ?? '').slice(0, 10)}`}
                     count={`${group.product_count ?? 0} products`}
-                    actionLabel="View batch"
+                    actionLabel="View QR labels"
                     onAction={() => router.push('/qr-print')}
                   />
                 );

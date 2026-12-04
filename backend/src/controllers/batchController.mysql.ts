@@ -332,7 +332,8 @@ export async function listGroups(req: Request, res: Response): Promise<void> {
   const keys = groups.map((group) => String(group.group_key));
   const children = keys.length
     ? await query<RowDataPacket[]>(
-        `SELECT b.*, p.name AS product_name, p.sku AS product_sku, s.location_code, s.warehouse AS warehouse_name,
+        `SELECT b.*, p.name AS product_name, p.sku AS product_sku, p.grade AS product_grade,
+                s.location_code, s.warehouse AS warehouse_name,
                 (SELECT COUNT(*) FROM qr_labels l WHERE l.batch_id = b.id AND l.tenant_id = ?) AS qr_count,
                 (SELECT MIN(l.print_job_id) FROM qr_labels l WHERE l.batch_id = b.id AND l.tenant_id = ?) AS qr_job_id,
                 (SELECT COUNT(*) FROM qr_labels l WHERE l.batch_id = b.id AND l.print_count > 0 AND l.tenant_id = ?) AS printed_label_count,
@@ -508,9 +509,9 @@ export async function search(req: Request, res: Response): Promise<void> {
   const batches = await query<RowDataPacket[]>(
     `SELECT b.*, p.name as product_name, p.sku as product_sku
      FROM batches b JOIN products p ON b.product_id = p.id AND p.tenant_id = ?${dvp.sql}
-     WHERE (p.name LIKE ? OR p.sku LIKE ? OR b.batch_number LIKE ?) AND b.tenant_id = ?${dv.sql}
+     WHERE (p.name LIKE ? OR p.sku LIKE ? OR b.batch_number LIKE ? OR b.parent_batch_number LIKE ?) AND b.tenant_id = ?${dv.sql}
      ORDER BY b.created_at DESC LIMIT 50`,
-    [tenantId, ...dvp.params, `${q}%`, `${q}%`, `${q}%`, tenantId, ...dv.params]
+    [tenantId, ...dvp.params, `${q}%`, `${q}%`, `${q}%`, `${q}%`, tenantId, ...dv.params]
   );
   res.json(batches);
 }

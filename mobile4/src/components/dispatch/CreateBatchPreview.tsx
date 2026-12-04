@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View, Text, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { CircleCheck } from 'lucide-react-native';
 
 import { ScreenTitle } from '@/components/common/Primitives';
+import { useAppData } from '@/contexts/AppDataContext';
 import { useBatchCreation } from '@/contexts/BatchCreationContext';
 import { domainApi } from '@/services/domain';
 import { WorkflowShell } from './WorkflowShell';
@@ -11,15 +12,26 @@ import { BatchStepper } from './BatchStepper';
 import { StepActions } from './StepActions';
 
 export function CreateBatchPreview() {
-  const { items, toPayload, setLastCreated } = useBatchCreation();
+  const { items, operationId, toPayload, setLastCreated } = useBatchCreation();
+  const { shelfLocations, uoms } = useAppData();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const locationNamesById = useMemo(
+    () => new Map(shelfLocations.map((location) => [String(location.id), location.location_code])),
+    [shelfLocations],
+  );
+  const uomNamesById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const uom of uoms) map.set(String(uom.id), uom.name);
+    return map;
+  }, [uoms]);
 
   const submit = async () => {
     setBusy(true);
     setError(null);
     try {
-      const response = await domainApi.createBatch(toPayload());
+      const response = await domainApi.createBatch(toPayload(), operationId);
       setLastCreated(response);
       router.push('/batches/submitted');
     } catch (cause) {
@@ -46,7 +58,14 @@ export function CreateBatchPreview() {
         <View className="border-b border-[#e6e9f2] bg-[#f7f8fd] px-4 py-3">
           <Text className="text-xs font-lexend-semibold text-ink">Products In This Batch</Text>
         </View>
-        {items.map((item) => (
+        {items.map((item) => {
+          const locationName =
+            item.shelfLocationId == null
+              ? '-'
+              : locationNamesById.get(String(item.shelfLocationId)) ?? '-';
+          const uomId = item.product.bag_quantity_id;
+          const uom = uomId == null ? '' : uomNamesById.get(String(uomId)) ?? '';
+          return (
           <View key={item.product.id} className="border-b border-[#e6e9f2] px-4 py-3 last:border-b-0">
             <View className="flex-row items-center gap-2">
               <Text className="text-sm font-lexend-semibold text-brand">{item.product.grade || item.product.name}</Text>
@@ -55,15 +74,16 @@ export function CreateBatchPreview() {
               </View>
             </View>
             <Text className="mt-1 text-[10px] font-lexend text-muted">
-              {item.quantity} bags × {item.packageQuantity} Kg
+              {item.quantity} bags × {item.packageQuantity} {uom}
             </Text>
             <Text className="text-[10px] font-lexend text-muted">SKU : {item.product.sku}</Text>
             <Text className="text-[10px] font-lexend text-muted">
               MFD: {item.manufacturingDate}, EXP: {item.expiryDate}
             </Text>
-            <Text className="text-[10px] font-lexend text-muted">Location: {item.shelfLocationId ?? '-'}</Text>
+            <Text className="text-[10px] font-lexend text-muted">Location: {locationName}</Text>
           </View>
-        ))}
+          );
+        })}
       </View>
 
       {busy ? <ActivityIndicator className="mt-4" color="#0b218c" /> : null}

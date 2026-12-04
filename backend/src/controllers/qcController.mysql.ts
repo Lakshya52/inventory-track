@@ -515,9 +515,9 @@ export async function pending(req: Request, res: Response): Promise<void> {
   const where = ["b.status = 'PENDING_QC'", 'b.tenant_id = ?'];
   const params: any[] = [tenantId];
   if (q) {
-    where.push('(b.batch_number LIKE ? OR b.barcode_value LIKE ? OR p.name LIKE ? OR p.sku LIKE ?)');
+    where.push('(b.batch_number LIKE ? OR b.parent_batch_number LIKE ? OR b.barcode_value LIKE ? OR p.name LIKE ? OR p.sku LIKE ?)');
     const like = `${q}%`;
-    params.push(like, like, like, like);
+    params.push(like, like, like, like, like);
   }
   const whereSql = `WHERE ${where.join(' AND ')}`;
 
@@ -526,7 +526,7 @@ export async function pending(req: Request, res: Response): Promise<void> {
     [tenantId, ...dvp.params, ...params, ...dv.params]
   );
   const items = await query<RowDataPacket[]>(
-    `SELECT b.id, b.batch_number, b.barcode_value, b.quantity, b.uom, b.storage_location,
+    `SELECT b.id, b.batch_number, b.parent_batch_number, b.barcode_value, b.quantity, b.uom, b.storage_location,
             (SELECT COUNT(*) FROM qr_labels l WHERE l.batch_id = b.id AND l.tenant_id = ?${dvl.sql}) AS qr_count,
             b.created_at, b.batch_group_id, p.name AS product_name, p.sku AS product_sku, p.cas_number,
             p.grade AS product_grade, p.purity AS product_purity,

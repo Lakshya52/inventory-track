@@ -34,10 +34,13 @@ export const API_ENDPOINTS = {
   qc: {
     qrJobs: (params?: string) => `/qc/qr-jobs${params ? `?${params}` : ''}`,
     qrJob: (id: string | number) => `/qc/qr-jobs/${id}`,
+    qrJobGroup: (id: string | number) => `/qc/qr-jobs/${id}/group`,
+    /*
     qrJobPrint: (id: string | number) => `/qc/qr-jobs/${id}/print`,
     qrJobReprint: (id: string | number) => `/qc/qr-jobs/${id}/reprint`,
     printResult: '/qc/qr-jobs/print-result',
     reprintRequest: (id: string | number) => `/qc/qr-jobs/${id}/reprint-request`,
+    */
   },
   dispatchOrders: {
     mine: '/dispatch-orders/mine',

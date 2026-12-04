@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
-import { Box, FileText, House, Printer, Truck } from 'lucide-react-native';
+import { Box, FileText, House, QrCode, Truck } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface DispatchTabConfig {
@@ -17,7 +18,7 @@ interface DispatchTabConfig {
 const DISPATCH_TABS: DispatchTabConfig[] = [
   { name: 'home', title: 'Home', Icon: House },
   { name: 'batches', title: 'Batches', Icon: Box },
-  { name: 'qr-print', title: 'QR Print', Icon: Printer },
+  { name: 'qr-print', title: 'QR Labels', Icon: QrCode },
   { name: 'dispatch', title: 'Dispatch', Icon: FileText },
   { name: 'loading', title: 'Loading', Icon: Truck },
 ];
@@ -50,7 +51,16 @@ export function DispatchBottomNavigation() {
           options={{
             title,
             tabBarIcon: ({ focused, size }) => (
-              <Icon size={size ?? 22} color={focused ? '#0b8c6f' : '#5b6b8c'} strokeWidth={focused ? 2.4 : 1.8} />
+              <View
+                className={`h-10 w-18 items-center justify-center rounded-full ${
+                  focused ? 'bg-[#0b8c6f]/10' : ''
+                }`}>
+                <Icon
+                  size={size ?? 22}
+                  color={focused ? '#0b8c6f' : '#5b6b8c'}
+                  strokeWidth={focused ? 2.4 : 1.8}
+                />
+              </View>
             ),
           }}
         />

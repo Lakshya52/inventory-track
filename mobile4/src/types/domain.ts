@@ -5,8 +5,14 @@ export interface Product {
   grade?: string;
   quantity?: number;
   description?: string;
-  bag_quantity_id?: number | null;
+  bag_quantity_id?: string | number | null;
   storage_conditions?: string;
+  [key: string]: unknown;
+}
+
+export interface Uom {
+  id: string | number;
+  name: string;
   [key: string]: unknown;
 }
 
@@ -56,6 +62,7 @@ export interface CreatedBatch {
   product_sku: string;
   quantity: number;
   labels?: QrLabel[];
+  qr_job?: { id: string | number; job_code?: string; [key: string]: unknown };
   [key: string]: unknown;
 }
 
@@ -94,6 +101,8 @@ export interface QrLabel {
   status?: string;
   product_name?: string;
   product_sku?: string;
+  grade_name?: string;
+  print_job_id?: string | number;
   quantity?: number;
   package_quantity?: number;
   uom?: string;
@@ -107,6 +116,7 @@ export interface QrJob {
   quantity: number;
   product_name?: string;
   product_sku?: string;
+  grade_name?: string;
   batch_group_id?: string;
   batch_number?: string;
   batch_status?: string;
@@ -121,6 +131,7 @@ export interface QrJob {
 
 export interface QrJobDetail {
   job: QrJob;
+  job_ids: Array<string | number>;
   labels: QrLabel[];
 }
 

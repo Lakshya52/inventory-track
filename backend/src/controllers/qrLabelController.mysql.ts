@@ -61,7 +61,12 @@ function decorateJob(row: Record<string, any>): Record<string, any> {
   };
 }
 
-async function jobDetail(id: number, tenantId?: number | string | null, divisionReq?: Request): Promise<{ job: any; labels: any[] } | null> {
+async function jobDetail(
+  id: number,
+  tenantId?: number | string | null,
+  divisionReq?: Request,
+  includeGroupLabels = false
+): Promise<{ job: any; job_ids: number[]; labels: any[] } | null> {
   const tenantClause = tenantId === undefined || tenantId === null
     ? ''
     : ' AND j.tenant_id = ?';
@@ -70,7 +75,7 @@ async function jobDetail(id: number, tenantId?: number | string | null, division
   const jobsQuery = divisionCollector(divisionReq);
   const dvv = jobsQuery.dvv;
   const jobsSql =
-    `SELECT j.*, p.name AS product_name, p.sku AS product_sku,
+    `SELECT j.*, p.name AS product_name, p.sku AS product_sku, p.grade AS grade_name,
             COALESCE(q.name, a.name, 'QC User') AS created_by_name,
             (SELECT COALESCE(SUM(l.print_count), 0) FROM qr_labels l WHERE l.print_job_id = j.id${dvv('l.division_id').sql}) AS total_prints,
             (SELECT COUNT(*) FROM qr_labels l WHERE l.print_job_id = j.id${dvv('l.division_id').sql}) AS label_count,
@@ -85,19 +90,36 @@ async function jobDetail(id: number, tenantId?: number | string | null, division
      LEFT JOIN admins a ON j.created_by = a.id AND j.created_by_role = 'ADMIN'
      WHERE j.id = ?${tenantClause}${dvJ.sql}`;
   const jobs = await query<RowDataPacket[]>(jobsSql, [...jobsQuery.divParams, id, ...tenantParams, ...dvJ.params]);
+  if (jobs.length === 0) return null;
+
+  const jobGroupId = jobs[0].batch_group_id;
+  let jobIds = [id];
+  if (includeGroupLabels && jobGroupId !== null && jobGroupId !== undefined && jobGroupId !== '') {
+    const dvB = divisionReq ? divisionWhere(divisionReq, 'b.division_id') : NO_DIVISION_FRAGMENT;
+    const dvLGroup = divisionReq ? divisionWhere(divisionReq, 'l.division_id') : NO_DIVISION_FRAGMENT;
+    const groupJobs = await query<RowDataPacket[]>(
+      `SELECT DISTINCT l.print_job_id AS id
+       FROM qr_labels l
+       JOIN batches b ON l.batch_id = b.id AND b.tenant_id = l.tenant_id${dvB.sql}
+       WHERE l.tenant_id = ? AND b.batch_group_id = ?${dvLGroup.sql}`,
+      [...dvB.params, tenantId, jobGroupId, ...dvLGroup.params]
+    );
+    jobIds = [...new Set([id, ...groupJobs.map((row) => Number(row.id)).filter((jobId) => Number.isInteger(jobId) && jobId > 0)])];
+  }
+
   const labelsTenantClause = tenantId === undefined || tenantId === null
     ? ''
     : ' AND l.tenant_id = ?';
   const labelsTenantParams = tenantId === undefined || tenantId === null ? [] : [tenantId];
-  if (jobs.length === 0) return null;
   const labelsQuery = divisionCollector(divisionReq);
   const ldvv = labelsQuery.dvv;
   const dvL = divisionReq ? divisionWhere(divisionReq, 'l.division_id') : NO_DIVISION_FRAGMENT;
   const labelsSql =
     `SELECT l.*, COALESCE(b.parent_batch_number, b.batch_number) AS batch_number,
             b.batch_number AS child_batch_number, COALESCE(bg.status, b.status) AS status,
-            b.batch_group_id, j.quantity,
+            b.batch_group_id, j.quantity, l.print_job_id,
             b.package_quantity, b.uom, p.name AS product_name, p.sku AS product_sku,
+            COALESCE(g.name, p.grade) AS grade_name,
             b.shelf_location_id, COALESCE(s.location_code, b.storage_location) AS storage_location,
             s.warehouse AS warehouse_name
      FROM qr_labels l
@@ -105,11 +127,24 @@ async function jobDetail(id: number, tenantId?: number | string | null, division
      LEFT JOIN batch_groups bg ON bg.group_key = b.batch_group_id${ldvv('bg.division_id').sql}
      JOIN qr_print_jobs j ON l.print_job_id = j.id${ldvv('j.division_id').sql}
      JOIN products p ON b.product_id = p.id${ldvv('p.division_id').sql}
+     LEFT JOIN grades g ON g.id = b.grade_id AND g.tenant_id = b.tenant_id${ldvv('g.division_id').sql}
      LEFT JOIN shelf_locations s ON b.shelf_location_id = s.id${ldvv('s.division_id').sql}
-     WHERE l.print_job_id = ?${labelsTenantClause}${dvL.sql}
-     ORDER BY l.serial_no ASC`;
-  const labels = await query<RowDataPacket[]>(labelsSql, [...labelsQuery.divParams, id, ...labelsTenantParams, ...dvL.params]);
-  return { job: decorateJob(jobs[0]), labels };
+     WHERE l.print_job_id IN (?)${labelsTenantClause}${dvL.sql}
+     ORDER BY l.batch_id ASC, l.serial_no ASC`;
+  const labels = await query<RowDataPacket[]>(labelsSql, [...labelsQuery.divParams, jobIds, ...labelsTenantParams, ...dvL.params]);
+  const decoratedJob = decorateJob(jobs[0]);
+  const printedCount = labels.filter((label) => Number(label.print_count || 0) > 0).length;
+  return {
+    job: {
+      ...decoratedJob,
+      label_count: labels.length,
+      printed_count: printedCount,
+      labels_printed: labels.length > 0 && printedCount >= labels.length,
+      can_print_initial: printedCount === 0 && decoratedJob.qc_ready,
+    },
+    job_ids: jobIds,
+    labels,
+  };
 }
 
 export async function create(req: Request, res: Response): Promise<void> {
@@ -217,7 +252,7 @@ export async function list(req: Request, res: Response): Promise<void> {
   const listQuery = divisionCollector(req);
   const dvv = listQuery.dvv;
   const listSql =
-    `SELECT j.*, p.name AS product_name, p.sku AS product_sku,
+    `SELECT j.*, p.name AS product_name, p.sku AS product_sku, p.grade AS grade_name,
             COALESCE(qc.name, a.name, 'QC User') AS created_by_name,
             (SELECT COALESCE(SUM(l.print_count), 0) FROM qr_labels l WHERE l.print_job_id = j.id${dvv('l.division_id').sql}) AS total_prints,
             (SELECT COUNT(*) FROM qr_labels l WHERE l.print_job_id = j.id${dvv('l.division_id').sql}) AS label_count,
@@ -246,6 +281,19 @@ export async function list(req: Request, res: Response): Promise<void> {
 
 export async function getById(req: Request, res: Response): Promise<void> {
   const detail = await jobDetail(Number(req.params.id), req.user!.tenantId, req);
+  if (!detail) {
+    res.status(404).json({ error: 'QR label job not found' });
+    return;
+  }
+  if (req.user?.role === 'QC') {
+    res.json({ ...detail, labels: detail.labels.map(({ qr_value, ...label }) => label) });
+    return;
+  }
+  res.json(detail);
+}
+
+export async function getGroupById(req: Request, res: Response): Promise<void> {
+  const detail = await jobDetail(Number(req.params.id), req.user!.tenantId, req, true);
   if (!detail) {
     res.status(404).json({ error: 'QR label job not found' });
     return;

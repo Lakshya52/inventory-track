@@ -648,6 +648,7 @@ export async function search(req: Request, res: Response): Promise<void> {
     $or: [
       { product_id: { $in: productIds } },
       { batch_number: pattern },
+      { parent_batch_number: pattern },
     ],
   }, { sort: { created_at: -1 }, limit: 50, projection: { _id: 0 } });
   const productMap = await mapByIds<{ id: EntityId; name: string; sku: string }>(

@@ -13,6 +13,7 @@ import type {
   QrJobDetail,
   SessionDetail,
   ShelfLocation,
+  Uom,
   Warehouse,
 } from '@/types/domain';
 
@@ -45,6 +46,7 @@ interface ScanResponse {
 export const domainApi = {
   products: () => authenticatedRequest<Product[]>(API_ENDPOINTS.products.list),
   searchProducts: (q: string) => authenticatedRequest<Product[]>(API_ENDPOINTS.products.search(q)),
+  uoms: () => authenticatedRequest<Uom[]>(API_ENDPOINTS.masters.uoms),
   shelfLocations: () => authenticatedRequest<ShelfLocation[]>(API_ENDPOINTS.shelfLocations.list),
   warehouses: () => authenticatedRequest<Warehouse[]>(API_ENDPOINTS.storage.list),
   clients: () => authenticatedRequest<Client[]>(API_ENDPOINTS.clients.list),
@@ -52,14 +54,16 @@ export const domainApi = {
   batchGroups: () => authenticatedRequest<BatchGroupsResponse>(API_ENDPOINTS.batches.groups('limit=100')),
   eligibleBatches: () =>
     authenticatedRequest<BatchGroupsResponse>(API_ENDPOINTS.batches.groups('status=QC_PASSED&limit=100')),
-  createBatch: (items: BatchGroupItem[]) =>
+  createBatch: (items: BatchGroupItem[], clientOperationId?: string) =>
     authenticatedRequest<CreateBatchResponse>(API_ENDPOINTS.batches.createGroup, {
       method: 'POST',
-      body: { items },
+      body: { items, ...(clientOperationId ? { client_operation_id: clientOperationId } : {}) },
     }),
 
   qrJobs: () => authenticatedRequest<QrJobsResponse>(API_ENDPOINTS.qc.qrJobs('limit=100')),
   qrJob: (id: string | number) => authenticatedRequest<QrJobDetail>(API_ENDPOINTS.qc.qrJob(id)),
+  qrJobGroup: (id: string | number) => authenticatedRequest<QrJobDetail>(API_ENDPOINTS.qc.qrJobGroup(id)),
+  /*
   printQrJob: (id: string | number) =>
     authenticatedRequest<{ job: QrJob; labels: unknown[]; selected_count: number }>(API_ENDPOINTS.qc.qrJobPrint(id), {
       method: 'POST',
@@ -74,6 +78,7 @@ export const domainApi = {
       method: 'POST',
       body: { job_ids: jobIds, outcome },
     }),
+  */
 
   dispatchOrders: () => authenticatedRequest<DispatchOrder[]>(API_ENDPOINTS.dispatchOrders.mine),
   createDispatchOrder: (payload: Record<string, unknown>) =>

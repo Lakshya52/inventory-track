@@ -1,14 +1,16 @@
 import { Pressable, Text, View } from 'react-native';
 import { Download, Truck } from 'lucide-react-native';
 
-import { InfoRow } from '@/components/common/Primitives';
 import type { ActiveSession, DispatchOrder, ScanEvent } from '@/types/domain';
 
 export function LoadingOrderCard({ order, onStart }: { order: DispatchOrder; onStart: () => void }) {
-  const lines = (order.items ?? []).map((item) => ({
-    name: String(item.product_name ?? item.grade_name ?? 'Product'),
-    quantity: Number(item.quantity ?? 0),
-  }));
+  const lines = (order.items ?? []).map((item) => {
+    const grade = String(item.grade_name ?? item.product_grade ?? '').trim();
+    return {
+      name: grade || String(item.product_name ?? 'Product'),
+      quantity: Number(item.quantity ?? 0),
+    };
+  });
 
   return (
     <View className="overflow-hidden rounded-2xl border border-[#bfe6d6] bg-canvas">
@@ -33,7 +35,7 @@ export function LoadingOrderCard({ order, onStart }: { order: DispatchOrder; onS
             ))
           ) : (
             <Text className="text-right text-[10px] font-lexend text-ink">
-              {String(order.product_name ?? 'Product')} x{order.quantity ?? 0}
+              {String(order.grade_name ?? order.product_grade ?? order.product_name ?? 'Product')} x{order.quantity ?? 0}
             </Text>
           )}
         </View>
@@ -74,20 +76,70 @@ export function ScanProgressCard() {
   );
 }
 
-export function ShipmentDetailsCard({ session }: { session?: ActiveSession | null }) {
-  const rows = [
-    { label: 'Product', value: String(session?.product_name ?? '-') },
-    { label: 'Batch', value: String(session?.batch_number ?? '-') },
-    { label: 'Grade', value: String(session?.grade_name ?? '-') },
-    { label: 'Order', value: String(session?.order_number ?? '-') },
-    { label: 'Started', value: String(session?.started_at ?? '').slice(0, 16).replace('T', ' ') },
-  ];
+function ShipmentField({ label, value }: { label: string; value: string }) {
   return (
-    <View className="mt-4 rounded-2xl border border-[#e6e9f2] bg-canvas px-4 py-2">
-      <Text className="py-2 text-sm font-lexend-semibold text-brand">Shipment details</Text>
-      {rows.map((row) => (
-        <InfoRow key={row.label} label={row.label} value={row.value} />
-      ))}
+    <View className="min-w-0 flex-1 rounded-xl bg-[#f7f8fd] p-3">
+      <Text className="text-[10px] font-lexend-semibold uppercase text-muted">{label}</Text>
+      <Text numberOfLines={2} className="mt-1 text-xs font-lexend-semibold leading-4 text-ink">
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+export function ShipmentDetailsCard({ session }: { session?: ActiveSession | null }) {
+  const batchNumbers = [...new Set(
+    (session?.order_lines ?? [])
+      .map((line) => String(line.batch_number ?? '').trim())
+      .filter(Boolean),
+  )];
+  if (batchNumbers.length === 0 && session?.batch_number) batchNumbers.push(session.batch_number);
+
+  const startedAt = session?.started_at
+    ? String(session.started_at).slice(0, 16).replace('T', ' ')
+    : 'Not available';
+
+  return (
+    <View className="mt-4 rounded-2xl border border-[#e6e9f2] bg-canvas p-4">
+      <View className="flex-row items-start justify-between">
+        <View>
+          <Text className="text-sm font-lexend-semibold text-brand">Shipment details</Text>
+          <Text className="mt-1 text-[10px] font-lexend text-muted">Current loading session</Text>
+        </View>
+        <View className="rounded-full bg-[#d9f3e8] px-2.5 py-1">
+          <Text className="text-[9px] font-lexend-semibold uppercase text-[#0b8c6f]">In progress</Text>
+        </View>
+      </View>
+
+      <View className="mt-4 rounded-xl border border-[#d9f3e8] bg-[#f1f8f5] p-3">
+        <Text className="text-[10px] font-lexend-semibold uppercase text-muted">Dispatch order</Text>
+        <Text selectable className="mt-1 text-base font-lexend-bold text-brand">
+          #{session?.order_number ?? '-'}
+        </Text>
+      </View>
+
+      <View className="mt-3 flex-row gap-3">
+        <ShipmentField label="Product" value={String(session?.product_name ?? 'Not available')} />
+        <ShipmentField label="Grade" value={String(session?.grade_name ?? 'Not available')} />
+      </View>
+
+      <View className="mt-3">
+        <Text className="text-[10px] font-lexend-semibold uppercase text-muted">Batch{batchNumbers.length === 1 ? '' : 'es'}</Text>
+        <View className="mt-2 flex-row flex-wrap gap-2">
+          {batchNumbers.length > 0 ? batchNumbers.map((batchNumber) => (
+            <View key={batchNumber} className="rounded-lg bg-[#eef1f7] px-2.5 py-1.5">
+              <Text selectable className="text-[10px] font-lexend-semibold text-ink">{batchNumber}</Text>
+            </View>
+          )) : (
+            <Text className="text-xs font-lexend text-muted">Not available</Text>
+          )}
+        </View>
+      </View>
+
+      <View className="mt-3 border-t border-[#e6e9f2] pt-3">
+        <Text className="text-[10px] font-lexend-semibold uppercase text-muted">Started</Text>
+        <Text className="mt-1 text-xs font-lexend-semibold text-ink">{startedAt}</Text>
+      </View>
     </View>
   );
 }

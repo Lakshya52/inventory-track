@@ -2,10 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { PropsWithChildren } from 'react';
 
 import { domainApi } from '@/services/domain';
-import type { Client, Product, ShelfLocation, Warehouse } from '@/types/domain';
+import type { Client, Product, ShelfLocation, Uom, Warehouse } from '@/types/domain';
 
 interface AppDataContextValue {
   products: Product[];
+  uoms: Uom[];
   shelfLocations: ShelfLocation[];
   warehouses: Warehouse[];
   clients: Client[];
@@ -18,6 +19,7 @@ const AppDataContext = createContext<AppDataContextValue | null>(null);
 
 export function AppDataProvider({ children }: PropsWithChildren) {
   const [products, setProducts] = useState<Product[]>([]);
+  const [uoms, setUoms] = useState<Uom[]>([]);
   const [shelfLocations, setShelfLocations] = useState<ShelfLocation[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -25,13 +27,15 @@ export function AppDataProvider({ children }: PropsWithChildren) {
 
   const refresh = useCallback(async () => {
     setIsLoading(true);
-    const [p, s, w, c] = await Promise.allSettled([
+    const [p, u, s, w, c] = await Promise.allSettled([
       domainApi.products(),
+      domainApi.uoms(),
       domainApi.shelfLocations(),
       domainApi.warehouses(),
       domainApi.clients(),
     ]);
     if (p.status === 'fulfilled') setProducts(p.value);
+    if (u.status === 'fulfilled') setUoms(u.value);
     if (s.status === 'fulfilled') setShelfLocations(s.value);
     if (w.status === 'fulfilled') setWarehouses(w.value);
     if (c.status === 'fulfilled') setClients(c.value);
@@ -55,8 +59,8 @@ export function AppDataProvider({ children }: PropsWithChildren) {
   }, [warehouses]);
 
   const value = useMemo(
-    () => ({ products, shelfLocations, warehouses, clients, warehouseByShelfLocation, isLoading, refresh }),
-    [products, shelfLocations, warehouses, clients, warehouseByShelfLocation, isLoading, refresh],
+    () => ({ products, uoms, shelfLocations, warehouses, clients, warehouseByShelfLocation, isLoading, refresh }),
+    [products, uoms, shelfLocations, warehouses, clients, warehouseByShelfLocation, isLoading, refresh],
   );
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;

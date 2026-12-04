@@ -134,10 +134,14 @@ async function enrichOrders(ctx: DbContext, orders: Record<string, any>[], tenan
       location: batch.storage_location ?? null,
     }];
     const items = (Array.isArray(order.order_lines) && order.order_lines.length ? order.order_lines : fallbackItems)
-      .map((line: any) => ({
-        ...line,
-        qr_values: qrValuesByBatch.get(idKey(line?.batch_id)) || [],
-      }));
+      .map((line: any) => {
+        const batchId = line?.batch_id ?? order.batch_id;
+        return {
+          ...line,
+          grade_name: gradeNameForBatch(batchId) ?? line.grade_name ?? line.product_grade ?? null,
+          qr_values: qrValuesByBatch.get(idKey(batchId)) || [],
+        };
+      });
     return [{
       ...order,
       outcome,
@@ -793,6 +797,12 @@ async function buildPackingListData(req: Request): Promise<PackingListBuildResul
       ?? null,
     qr_values: qrByBatch.get(String(item.batch_id)) || [],
   }));
+  const itemBatchNumbers = [...new Set(
+    items.map((item: any) => String(item.batch_number ?? '').trim()).filter(Boolean)
+  )];
+  const packingBatchNumber = itemBatchNumbers.length > 1
+    ? 'Multiple batches'
+    : itemBatchNumbers[0] ?? batch?.batch_number ?? null;
 
   return {
     ok: true,
@@ -801,7 +811,7 @@ async function buildPackingListData(req: Request): Promise<PackingListBuildResul
       order_number: order.order_number ?? null,
       quantity: orderQuantity,
       status: order.status,
-      batch_number: batch?.batch_number ?? null,
+      batch_number: packingBatchNumber,
       barcode: batch?.barcode_value ?? null,
       raised_by_name: raisedBy?.name ?? null,
       approver_name: admin?.name ?? null,

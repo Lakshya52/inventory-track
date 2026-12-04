@@ -9,6 +9,7 @@ export interface QrLabel {
   batch_number: string;
   product_name?: string;
   product_sku?: string;
+  grade_name?: string;
   quantity?: number;
   package_quantity?: number;
   uom?: string;
@@ -24,6 +25,7 @@ export interface QrJob {
   job_code: string;
   product_name: string;
   product_sku: string;
+  grade_name?: string;
   quantity: number;
   created_at?: string;
 }
@@ -81,6 +83,7 @@ export async function createQrPdfBlob(labels: QrLabel[], job: QrJob): Promise<Bl
 
     const payload = parseQrPayload(label.qr_value);
     const productName = label.product_name || payload?.product_name || job.product_name || '';
+    const gradeName = label.grade_name || payload?.grade_name || job.grade_name || '';
     const packageQuantity = label.package_quantity ?? payload?.package_quantity;
     const packageUnit = label.uom || payload?.uom || '';
     const bagCount = label.quantity ?? payload?.bag_count;
@@ -114,12 +117,15 @@ export async function createQrPdfBlob(labels: QrLabel[], job: QrJob): Promise<Bl
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6);
     doc.setTextColor(51, 65, 85);
-    doc.text(`Batch: ${label.batch_number}`, textX, bigValueY + 9.2, { maxWidth });
+    if (gradeName) {
+      doc.text(`Grade: ${gradeName}`, textX, bigValueY + 9.2, { maxWidth });
+    }
+    doc.text(`Batch: ${label.batch_number}`, textX, bigValueY + (gradeName ? 12.8 : 9.2), { maxWidth });
     if (packageQuantity != null) {
-      doc.text(`Package: ${packageQuantity} ${packageUnit} × ${bagCount || 1} bags`, textX, bigValueY + 13.2, { maxWidth });
+      doc.text(`Package: ${packageQuantity} ${packageUnit} × ${bagCount || 1} bags`, textX, bigValueY + (gradeName ? 16.4 : 13.2), { maxWidth });
     }
     if (godown) {
-      doc.text(`Godown: ${godown}${storageLocation ? ` · ${storageLocation}` : ''}`, textX, bigValueY + 17.2, { maxWidth });
+      doc.text(`Godown: ${godown}${storageLocation ? ` · ${storageLocation}` : ''}`, textX, bigValueY + (gradeName ? 20 : 17.2), { maxWidth });
     }
     doc.setFontSize(5);
     doc.setTextColor(100, 116, 139);
@@ -159,6 +165,7 @@ export async function createQrLabelPdfBlob(
     if (index > 0) doc.addPage([width, height], 'portrait');
     const payload = parseQrPayload(label.qr_value);
     const productName = label.product_name || payload?.product_name || job.product_name || '';
+    const gradeName = label.grade_name || payload?.grade_name || job.grade_name || '';
     const packageQuantity = label.package_quantity ?? payload?.package_quantity;
     const packageUnit = label.uom || payload?.uom || '';
     const bagCount = label.quantity ?? payload?.bag_count;
@@ -188,6 +195,7 @@ export async function createQrLabelPdfBlob(
       y += Math.max(2.4, font * 0.45);
     };
     line(String(productName).slice(0, 80), 5, true);
+    if (gradeName) line(`Grade: ${gradeName}`, 4.2);
     line(`Batch: ${label.batch_number}`, 4.2);
     if (packageQuantity != null) line(`Package: ${packageQuantity} ${packageUnit} × ${bagCount || 1} bags`, 4.2);
     if (godown) line(`Godown: ${godown}${storageLocation ? ` · ${storageLocation}` : ''}`, 4);

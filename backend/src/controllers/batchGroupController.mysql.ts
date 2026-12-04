@@ -70,7 +70,7 @@ export async function createGroup(req: Request, res: Response): Promise<void> {
     }
   }
   for (const item of items) {
-    const rows = await query<RowDataPacket[]>(`SELECT id, name, sku FROM products WHERE id = ? AND tenant_id = ?${dv.sql} AND is_active = 1`, [item.product_id, req.user!.tenantId, ...dv.params]);
+    const rows = await query<RowDataPacket[]>(`SELECT id, name, sku, grade FROM products WHERE id = ? AND tenant_id = ?${dv.sql} AND is_active = 1`, [item.product_id, req.user!.tenantId, ...dv.params]);
     if (!rows[0]) { res.status(404).json({ error: `Product ${item.product_id} was not found` }); return; }
     const warehouses = await query<RowDataPacket[]>(`SELECT id, name, capacity FROM warehouses WHERE id = ? AND tenant_id = ?${dv.sql} AND is_active = 1`, [item.warehouse_id, req.user!.tenantId, ...dv.params]);
     if (!warehouses[0]) { res.status(400).json({ error: `Select an active godown for ${rows[0].name}` }); return; }
@@ -180,7 +180,7 @@ export async function createGroup(req: Request, res: Response): Promise<void> {
           return {
             id: Number(label.id), qr_value: String(label.qr_value), serial_no: labelIndex + 1,
             batch_number: batchNumber, child_batch_number: childNumbers[labelIndex],
-            product_name: product.name, product_sku: product.sku,
+            product_name: product.name, product_sku: product.sku, grade_name: product.grade ?? null,
             package_quantity: item.package_quantity, uom: item.uom, quantity: item.quantity,
             warehouse_name: product.warehouse_name, storage_location_id: String(location.shelf_location_id),
             storage_location: location.location_code, print_count: 0,
@@ -194,7 +194,7 @@ export async function createGroup(req: Request, res: Response): Promise<void> {
             package_quantity: item.package_quantity, uom: item.uom,
             shelf_location_id: location.shelf_location_id, location_code: location.location_code,
             warehouse_name: product.warehouse_name,
-            qr_job: { id: jobId, job_code: jobCode, product_name: product.name, product_sku: product.sku, quantity: item.quantity },
+            qr_job: { id: jobId, job_code: jobCode, product_name: product.name, product_sku: product.sku, grade_name: product.grade ?? null, quantity: item.quantity },
             labels: [resultLabels[serial]],
           };
         }));

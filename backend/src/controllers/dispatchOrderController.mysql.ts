@@ -57,9 +57,12 @@ async function withOrderLines(
   req?: Request
 ): Promise<any[]> {
   const grades = gradeByBatch ?? await gradeNamesForBatches(
-    orders.flatMap((order) =>
-      parseOrderLines(order.order_lines).map((line: any) => Number(line?.batch_id))
-    ),
+    orders.flatMap((order) => {
+      const items = parseOrderLines(order.order_lines);
+      return items.length
+        ? items.map((line: any) => Number(line?.batch_id))
+        : [Number(order.batch_id)];
+    }),
     tenantId,
     req
   );
@@ -68,14 +71,21 @@ async function withOrderLines(
     if (typeof items === 'string') { try { items = JSON.parse(items); } catch { items = []; } }
     if (!Array.isArray(items)) items = [];
     if (!items.length) items = [{ batch_id: order.batch_id, batch_number: order.batch_number, product_name: order.product_name, product_sku: order.product_sku, quantity: order.quantity, uom: order.uom, location: order.storage_location || null }];
+    const enrichedItems = items.map((item: any) => ({
+      ...item,
+      grade_name: grades.get(String(item.batch_id ?? order.batch_id))
+        ?? item.grade_name
+        ?? item.product_grade
+        ?? null,
+    }));
     const lineGradeNames = [...new Set(
-      items.map((item: any) => grades.get(String(item.batch_id))).filter(Boolean)
+      enrichedItems.map((item: any) => item.grade_name).filter(Boolean)
     )];
     return {
       ...order,
-      items,
-      batch_number: items.length === 1 ? items[0].batch_number : 'Multi-product order',
-      product_name: items.map((item: any) => item.product_name).filter(Boolean).join(', ') || order.product_name,
+      items: enrichedItems,
+      batch_number: enrichedItems.length === 1 ? enrichedItems[0].batch_number : 'Multi-product order',
+      product_name: enrichedItems.map((item: any) => item.product_name).filter(Boolean).join(', ') || order.product_name,
       grade_name: lineGradeNames.length > 0 ? lineGradeNames.join(', ') : order.grade_name ?? order.product_grade ?? null,
     };
   });
@@ -566,6 +576,12 @@ async function buildPackingListData(req: Request): Promise<PackingListResult> {
       ?? null,
     qr_values: qrByBatch.get(String(item.batch_id)) || [],
   }));
+  const itemBatchNumbers = [...new Set(
+    items.map((item: any) => String(item.batch_number ?? '').trim()).filter(Boolean)
+  )];
+  const packingBatchNumber = itemBatchNumbers.length > 1
+    ? 'Multiple batches'
+    : itemBatchNumbers[0] ?? order.batch_number;
 
   return {
     ok: true,
@@ -574,7 +590,7 @@ async function buildPackingListData(req: Request): Promise<PackingListResult> {
       order_number: order.order_number ?? null,
       quantity: Number(order.quantity),
       status: order.status,
-      batch_number: order.batch_number,
+      batch_number: packingBatchNumber,
       barcode: order.barcode_value,
       raised_by_name: order.raised_by_name || null,
       approver_name: order.approver_name || null,

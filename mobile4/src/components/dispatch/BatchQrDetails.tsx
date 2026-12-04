@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { View, Text, Pressable, TextInput, ActivityIndicator, Alert } from 'react-native';
-import { Printer } from 'lucide-react-native';
+import { View, Text, TextInput, ActivityIndicator } from 'react-native';
+import { Search } from 'lucide-react-native';
 
 import { ScreenSubtitle, ScreenTitle } from '@/components/common/Primitives';
 import { useAsyncData } from '@/hooks/useAsyncData';
@@ -11,25 +11,25 @@ export type QcStatus = 'NOT_MARKED' | 'PASS' | 'PRINTED' | 'FAILED';
 
 const CONFIG: Record<QcStatus, { status: string; banner: string; bg: string; mood: 'neutral' | 'happy' | 'sad' }> = {
   NOT_MARKED: {
-    status: 'Status : QC not marked yet. You can not print now, wait for QC clearance',
+    status: 'QC has not been marked yet. QR label printing is available in the web app after QC.',
     banner: 'QC Not Marked',
     bg: 'bg-[#e5c36a]',
     mood: 'neutral',
   },
   PASS: {
-    status: 'Status : QC passed you can now print all QR codes present in this batch',
+    status: 'QC passed. QR label printing is available in the web app.',
     banner: 'QC Passed',
     bg: 'bg-[#8ed8bd]',
     mood: 'happy',
   },
   PRINTED: {
-    status: 'Status : All QR codes printed you can raise a re-print request below',
+    status: 'QC passed. All QR codes in this batch have been printed.',
     banner: 'QC Passed',
     bg: 'bg-[#8ed8bd]',
     mood: 'happy',
   },
   FAILED: {
-    status: 'Status : QC not passed you can not print.',
+    status: 'QC failed. QR label printing is unavailable until QC is passed.',
     banner: 'QC Failed',
     bg: 'bg-[#f3a6a6]',
     mood: 'sad',
@@ -56,57 +56,106 @@ function FaceIcon({ mood }: { mood: 'neutral' | 'happy' | 'sad' }) {
 }
 
 export function BatchQrDetails({ jobId, status = 'PASS' }: { jobId: string; status?: QcStatus }) {
-  const { data, isLoading, isRefreshing, error, reload, refresh } = useAsyncData(() => domainApi.qrJob(jobId), [jobId]);
+  const { data, isLoading, isRefreshing, error, reload, refresh } = useAsyncData(() => domainApi.qrJobGroup(jobId), [jobId]);
   const [query, setQuery] = useState('');
-  const [busy, setBusy] = useState(false);
 
-  const config = CONFIG[status];
-  const canPrint = status === 'PASS';
-  const isPrinted = status === 'PRINTED';
+  const liveBatchStatus = String(data?.job.batch_status ?? '').toUpperCase();
+  const currentStatus: QcStatus = !data
+    ? status
+    : liveBatchStatus === 'QC_FAILED' || liveBatchStatus === 'REJECTED'
+      ? 'FAILED'
+      : liveBatchStatus === 'PENDING_QC'
+        ? 'NOT_MARKED'
+        : data.labels.length > 0 && data.labels.every((label) => Number(label.print_count ?? 0) > 0)
+          ? 'PRINTED'
+          : 'PASS';
+  const config = CONFIG[currentStatus];
   const labels = (data?.labels ?? []).filter((label) => {
     if (!query.trim()) return true;
     return String(label.qr_value ?? '').toLowerCase().includes(query.toLowerCase());
   });
 
-  const printAll = async () => {
+  /*
+   * Mobile QR printing is intentionally disabled. Keep the existing handlers
+   * commented out so QR printing remains available only through the web app.
+   *
+   * const [busy, setBusy] = useState(false);
+   * const canPrint = currentStatus === 'PASS' && data !== null;
+   * const printAll = async () => {
+    const groupJobIds = data?.job_ids?.length ? data.job_ids : [jobId];
+    const labelsByJob = new Map<string, { printed: number }>();
+    for (const label of data?.labels ?? []) {
+      if (label.print_job_id === null || label.print_job_id === undefined) continue;
+      const id = String(label.print_job_id);
+      const counts = labelsByJob.get(id) ?? { printed: 0 };
+      if (Number(label.print_count ?? 0) > 0) counts.printed += 1;
+      labelsByJob.set(id, counts);
+    }
+    const jobIdsToPrint = data?.labels.length
+      ? [...labelsByJob].filter(([, counts]) => counts.printed === 0).map(([id]) => id)
+      : groupJobIds.map(String);
+    if (jobIdsToPrint.length === 0) {
+      Alert.alert('No unprinted labels', 'There are no complete, unprinted QR jobs remaining in this batch.');
+      return;
+    }
     setBusy(true);
+    const attemptedJobIds: string[] = [];
     try {
-      const result = await domainApi.printQrJob(jobId);
-      await domainApi.printResult([jobId], 'PRINTED');
-      Alert.alert('Print job sent', `${result.selected_count ?? 0} label(s) sent to the print queue.`);
+      let selectedCount = 0;
+      for (const id of jobIdsToPrint) {
+        attemptedJobIds.push(id);
+        const result = await domainApi.printQrJob(id);
+        selectedCount += Number(result.selected_count ?? 0);
+      }
+      await domainApi.printResult(jobIdsToPrint, 'PRINTED');
+      Alert.alert('Print job sent', `${selectedCount} label(s) sent to the print queue.`);
       await reload();
     } catch (cause) {
-      Alert.alert('Print failed', cause instanceof Error ? cause.message : 'Unable to print labels.');
+      let message = cause instanceof Error ? cause.message : 'Unable to print labels.';
+      if (attemptedJobIds.length > 0) {
+        try {
+          await domainApi.printResult(attemptedJobIds, 'FAILED');
+        } catch (statusCause) {
+          message += ` Print status could not be updated: ${statusCause instanceof Error ? statusCause.message : 'unknown error'}.`;
+        }
+      }
+      Alert.alert('Print failed', message);
     } finally {
       setBusy(false);
     }
   };
 
-  const reprint = async (labelId: string | number) => {
+   * const reprint = async (labelId: string | number) => {
     try {
-      await domainApi.reprintLabels(jobId, [labelId]);
+      const labelJobId = data?.labels.find((label) => String(label.id) === String(labelId))?.print_job_id ?? jobId;
+      await domainApi.reprintLabels(labelJobId, [labelId]);
       Alert.alert('Reprint requested', 'The label was sent to the print queue.');
       await reload();
     } catch (cause) {
       Alert.alert('Reprint failed', cause instanceof Error ? cause.message : 'Unable to reprint label.');
     }
-  };
+   * };
+   */
 
   return (
     <WorkflowShell refreshing={isRefreshing} onRefresh={refresh}>
       <ScreenTitle>Batch QR Details</ScreenTitle>
-      <ScreenSubtitle>Print QR codes and view details of your generated batches</ScreenSubtitle>
+      <ScreenSubtitle>Review generated QR labels. Print or reprint them from the web app.</ScreenSubtitle>
 
       <Text className="mt-6 text-sm font-lexend-semibold leading-5 text-brand">{config.status}</Text>
 
       <View className={`mt-5 items-center rounded-2xl px-4 py-7 ${config.bg}`}>
         <FaceIcon mood={config.mood} />
         <Text className="mt-2 text-base font-lexend-semibold text-brand">{config.banner}</Text>
-        <Text className="mt-1 text-sm font-lexend-semibold text-brand">
-          Selected Batch : #{String(data?.job?.batch_number ?? '')}
+        <Text className="mt-4 text-[10px] font-lexend-semibold uppercase text-brand/80">Selected Batch</Text>
+        <Text
+          selectable
+          className="mt-1 text-center text-2xl font-lexend-bold leading-8 text-brand">
+          {String(data?.job?.batch_number ?? '-')}
         </Text>
       </View>
 
+      {/* Mobile printing is disabled; use the web app to print these labels.
       {canPrint ? (
         <Pressable
           onPress={printAll}
@@ -122,9 +171,10 @@ export function BatchQrDetails({ jobId, status = 'PASS' }: { jobId: string; stat
           )}
         </Pressable>
       ) : null}
+      */}
 
       <View className="mt-6">
-        {status !== 'NOT_MARKED' ? (
+        {currentStatus !== 'NOT_MARKED' ? (
           <Text className="mb-3 text-sm font-lexend-semibold text-brand">Search QR Codes</Text>
         ) : null}
         <View className="flex-row items-center gap-2">
@@ -137,7 +187,7 @@ export function BatchQrDetails({ jobId, status = 'PASS' }: { jobId: string; stat
             />
           </View>
           <View className="h-12 w-12 items-center justify-center rounded-xl bg-[#7b86c4]">
-            <Printer size={18} color="#ffffff" />
+            <Search size={18} color="#ffffff" />
           </View>
         </View>
       </View>
@@ -158,16 +208,19 @@ export function BatchQrDetails({ jobId, status = 'PASS' }: { jobId: string; stat
                 </Text>
                 <Text className="mt-1 text-sm font-lexend-semibold text-ink">{label.qr_value}</Text>
                 <Text className="mt-1 text-[11px] font-lexend text-muted">
+                  {label.grade_name ? `Grade: ${label.grade_name} · ` : ''}
                   {label.product_sku ?? ''} {label.status ? `· ${label.status}` : ''}
                 </Text>
               </View>
-              {isPrinted ? (
+              {/* Mobile reprinting is disabled; use the web app to reprint.
+              {Number(label.print_count ?? 0) > 0 ? (
                 <Pressable
                   onPress={() => reprint(label.id)}
                   className="ml-3 h-10 w-10 items-center justify-center rounded-full bg-[#0ba178]">
                   <Printer size={18} color="#ffffff" />
                 </Pressable>
               ) : null}
+              */}
             </View>
           ))}
           {labels.length === 0 ? <Text className="py-6 text-center text-sm text-muted">No QR codes found.</Text> : null}

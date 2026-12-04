@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useCallback } from 'react';
 import { View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
-import { ClipboardList, Clock, Package, Printer, QrCode, ScanLine, Truck } from 'lucide-react-native';
+import { ClipboardList, Clock, Package, QrCode, ScanLine, Truck } from 'lucide-react-native';
 
 import { AppHeader } from '@/components/layout/AppHeader';
 import { ScreenContainer } from '@/components/common/ScreenContainer';
@@ -95,7 +95,7 @@ export function HomeOverview() {
               <SmallKpi icon={<Clock size={18} color="#d99032" />} value={String(waitingApproval)} label="Waiting for approval" />
             </View>
             <View className="flex-row gap-3">
-              <SmallKpi icon={<QrCode size={18} color="#7b5cd6" />} value={String(labelsWaiting)} label="Labels waiting to print" />
+              <SmallKpi icon={<QrCode size={18} color="#7b5cd6" />} value={String(labelsWaiting)} label="Labels awaiting web printing" />
               <SmallKpi icon={<Truck size={18} color="#0ba178" />} value={String(dispatchedToday)} label="Dispatched today" />
             </View>
           </View>
@@ -114,9 +114,9 @@ export function HomeOverview() {
               />
               <GetStartedCard
                 step="Step 2"
-                icon={<Printer size={22} color="#7b5cd6" />}
-                title="Print QR labels"
-                description="Print labels once QC passes the batch."
+                icon={<QrCode size={22} color="#7b5cd6" />}
+                title="View QR labels"
+                description="Check label status. QR printing is available in the web app."
                 onPress={() => router.push('/qr-print')}
               />
             </View>

@@ -95,6 +95,7 @@ async function enrichJobs(
       ...job,
       product_name: product?.name ?? null,
       product_sku: product?.sku ?? null,
+      grade_name: product?.grade ?? null,
       created_by_name: creator?.name ?? 'QC User',
       total_prints: jobStat?.total_prints ?? 0,
       label_count: jobStat?.label_count ?? 0,
@@ -113,8 +114,9 @@ async function enrichJobs(
 async function jobDetail(
   id: EntityId,
   tenantId?: EntityId,
-  divisionScope?: Record<string, any>
-): Promise<{ job: Record<string, any>; labels: Record<string, any>[] } | null> {
+  divisionScope?: Record<string, any>,
+  includeGroupLabels = false
+): Promise<{ job: Record<string, any>; job_ids: EntityId[]; labels: Record<string, any>[] } | null> {
   const ctx = await getContext();
   const jobFilter: Record<string, any> = { id };
   if (tenantId !== undefined && tenantId !== null) jobFilter.tenant_id = tenantId;
@@ -123,12 +125,24 @@ async function jobDetail(
   if (!job) return null;
 
   const [enrichedJob] = await enrichJobs(ctx, [job], tenantId, divisionScope);
+  const jobGroupId = enrichedJob.batch_group_id;
+  const groupBatches = includeGroupLabels && jobGroupId !== null && jobGroupId !== undefined && jobGroupId !== ''
+    ? await ctx.find('batches', {
+        batch_group_id: jobGroupId,
+        ...(tenantId === undefined || tenantId === null ? {} : { tenant_id: tenantId }),
+        ...(divisionScope ?? {}),
+      }, { projection: { _id: 0, id: 1 } })
+    : [];
+  const groupBatchIds = groupBatches.map((batch) => batch.id);
+  const labelFilter = groupBatchIds.length > 0
+    ? { batch_id: { $in: groupBatchIds } }
+    : { print_job_id: id };
   const labels = await ctx.find('qr_labels', {
-    print_job_id: id,
+    ...labelFilter,
     ...(tenantId === undefined || tenantId === null ? {} : { tenant_id: tenantId }),
     ...(divisionScope ?? {}),
   }, {
-    sort: { serial_no: 1 },
+    sort: { batch_id: 1, serial_no: 1 },
     projection: { _id: 0 },
   });
   const batches = await mapByIds<Record<string, any>>(
@@ -152,13 +166,35 @@ async function jobDetail(
     tenantId,
     divisionScope
   );
+  const grades = await mapByIds<Record<string, any>>(
+    ctx,
+    'grades',
+    labels.map((label) => batches.get(idKey(label.batch_id))?.grade_id),
+    tenantId,
+    divisionScope
+  );
+  const jobIds = [...new Map(
+    labels
+      .filter((label) => label.print_job_id !== null && label.print_job_id !== undefined)
+      .map((label) => [idKey(label.print_job_id), label.print_job_id as EntityId])
+  ).values()];
+  const printedCount = labels.filter((label) => Number(label.print_count || 0) > 0).length;
+  const decoratedJob = {
+    ...enrichedJob,
+    label_count: labels.length,
+    printed_count: printedCount,
+    labels_printed: labels.length > 0 && printedCount >= labels.length,
+    can_print_initial: printedCount === 0 && enrichedJob.qc_ready,
+  };
 
   return {
-    job: enrichedJob,
+    job: decoratedJob,
+    job_ids: jobIds.length > 0 ? jobIds : [id],
     labels: labels.map((label) => {
       const batch = batches.get(idKey(label.batch_id));
       const product = products.get(idKey(batch?.product_id));
       const location = locations.get(idKey(batch?.shelf_location_id));
+      const grade = grades.get(idKey(batch?.grade_id));
       return {
         ...label,
         batch_number: batch?.parent_batch_number ?? batch?.batch_number ?? null,
@@ -169,6 +205,7 @@ async function jobDetail(
         uom: batch?.uom ?? null,
         product_name: product?.name ?? null,
         product_sku: product?.sku ?? null,
+        grade_name: grade?.name ?? product?.grade ?? null,
         warehouse_name: location?.warehouse ?? null,
         storage_location_id: batch?.shelf_location_id ?? null,
         storage_location: location?.location_code ?? batch?.storage_location ?? null,
@@ -401,6 +438,23 @@ export async function getById(req: Request, res: Response): Promise<void> {
     return;
   }
   const detail = await jobDetail(req.params.id, req.user!.tenantId, divisionFilter(req));
+  if (!detail) {
+    res.status(404).json({ error: 'QR label job not found' });
+    return;
+  }
+  if (req.user?.role === 'QC') {
+    res.json({ ...detail, labels: detail.labels.map(({ qr_value, ...label }) => label) });
+    return;
+  }
+  res.json(detail);
+}
+
+export async function getGroupById(req: Request, res: Response): Promise<void> {
+  if (!isValidId(req.params.id)) {
+    res.status(400).json({ error: 'Invalid QR label job id' });
+    return;
+  }
+  const detail = await jobDetail(req.params.id, req.user!.tenantId, divisionFilter(req), true);
   if (!detail) {
     res.status(404).json({ error: 'QR label job not found' });
     return;
