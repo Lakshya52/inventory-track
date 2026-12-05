@@ -27,23 +27,23 @@ function GetStartedCard({
   step,
   icon,
   title,
-  description,
+  // description,
   onPress,
 }: {
   step: string;
   icon: ReactNode;
   title: string;
-  description: string;
+  // description: string;
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} className="h-40 flex-1 rounded-2xl border border-[#e6e9f2] bg-canvas p-4 shadow-sm">
+    <Pressable onPress={onPress} className="h-30 flex-1 rounded-2xl border border-[#e6e9f2] bg-canvas p-4 shadow-sm">
       <View className="flex-row items-start justify-between">
         {icon}
         <Text className="text-[10px] font-lexend text-[#9aa1b4]">{step}</Text>
       </View>
-      <Text className="mt-3 text-sm font-lexend-semibold text-brand">{title}</Text>
-      <Text className="mt-1 text-[11px] font-lexend leading-4 text-muted">{description}</Text>
+      <Text className="mt-3 text-md font-lexend-semibold text-brand">{title}</Text>
+      {/* <Text className="mt-1 text-[11px] font-lexend leading-4 text-muted">{description}</Text> */}
     </Pressable>
   );
 }
@@ -79,12 +79,20 @@ export function HomeOverview() {
   const labelsWaiting = (jobs?.items ?? []).filter((j) => j.can_print_initial).length;
   const dispatchedToday = Array.isArray(today) ? today.length : Number(dashboard?.dispatchedToday ?? 0);
 
+  function getGreetings(): string {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Good Morning";
+    if (hour < 17) return "Good Afternoon";
+    return "Good Evening";
+  }
+
   return (
     <>
       <AppHeader title="Home" />
       <ScreenContainer edges={[]} scroll refreshing={refreshing} onRefresh={refreshAll}>
         <View className="px-5 pt-6">
-          <ScreenTitle>{`Good Morning,\n${name}`}</ScreenTitle>
+          <ScreenTitle>
+            {getGreetings()}, {`\n${name}`}</ScreenTitle>
 
           <View className="mt-8">
             <SectionHeading>Quick KPIs / Overview</SectionHeading>
@@ -109,14 +117,14 @@ export function HomeOverview() {
                 step="Step 1"
                 icon={<Package size={22} color="#4a72c4" />}
                 title="Create batch"
-                description="Record the finished goods you received."
+                // description="Record the finished goods you received."
                 onPress={() => router.push('/batches/create/select')}
               />
               <GetStartedCard
                 step="Step 2"
                 icon={<QrCode size={22} color="#7b5cd6" />}
                 title="View QR labels"
-                description="Check label status. QR printing is available in the web app."
+                // description="Check label status. QR printing is available in the web app."
                 onPress={() => router.push('/qr-print')}
               />
             </View>
@@ -125,14 +133,14 @@ export function HomeOverview() {
                 step="Step 3"
                 icon={<ClipboardList size={22} color="#d99032" />}
                 title="Create dispatch order"
-                description="Pick QC-approved stock for a customer."
+                // description="Pick QC-approved stock for a customer."
                 onPress={() => router.push('/dispatch/create')}
               />
               <GetStartedCard
                 step="Step 4"
                 icon={<ScanLine size={22} color="#7b5cd6" />}
                 title="Load & scan"
-                description="Scan every bag while loading the vehicle."
+                // description="Scan every bag while loading the vehicle."
                 onPress={() => router.push('/loading')}
               />
             </View>

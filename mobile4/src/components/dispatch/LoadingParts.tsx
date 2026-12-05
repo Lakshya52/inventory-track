@@ -11,6 +11,8 @@ export function LoadingOrderCard({ order, onStart }: { order: DispatchOrder; onS
       quantity: Number(item.quantity ?? 0),
     };
   });
+  const visibleLines = lines.slice(0, 10);
+  const hiddenLineCount = lines.length - visibleLines.length;
 
   return (
     <View className="overflow-hidden rounded-2xl border border-[#bfe6d6] bg-canvas">
@@ -28,11 +30,18 @@ export function LoadingOrderCard({ order, onStart }: { order: DispatchOrder; onS
         </View>
         <View>
           {lines.length > 0 ? (
-            lines.map((line, index) => (
-              <Text key={index} className="text-right text-[10px] font-lexend text-ink">
-                {`${line.name} x${line.quantity}`}
-              </Text>
-            ))
+            <>
+              {visibleLines.map((line, index) => (
+                <Text key={index} className="text-right text-[10px] font-lexend text-ink">
+                  {`${line.name} x${line.quantity}`}
+                </Text>
+              ))}
+              {hiddenLineCount > 0 ? (
+                <Text className="text-right text-[10px] font-lexend text-muted">
+                  +{hiddenLineCount} more
+                </Text>
+              ) : null}
+            </>
           ) : (
             <Text className="text-right text-[10px] font-lexend text-ink">
               {String(order.grade_name ?? order.product_grade ?? order.product_name ?? 'Product')} x{order.quantity ?? 0}

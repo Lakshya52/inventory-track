@@ -1,22 +1,33 @@
-import { View, Text, Image, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, Image, ActivityIndicator, Alert, Pressable, TextInput } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
+import { Search, X } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
 
 import { AppHeader } from '@/components/layout/AppHeader';
 import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { ScreenTitle } from '@/components/common/Primitives';
 import { useLoading } from '@/contexts/LoadingContext';
 import { useAsyncData } from '@/hooks/useAsyncData';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { domainApi } from '@/services/domain';
 import { LoadingOrderCard } from './LoadingParts';
 
 export function LoadingOverview() {
   const { data: orders, isLoading, isRefreshing, error, reload, refresh } = useAsyncData(domainApi.dispatchOrders);
   const { sessions, selectSession, startSession } = useLoading();
+  const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query, 300);
 
   useFocusEffect(useCallback(() => { void reload(); }, [reload]));
 
-  const approved = (orders ?? []).filter((order) => order.status === 'APPROVED');
+  const approved = useMemo(
+    () => (orders ?? []).filter((order) => order.status === 'APPROVED'),
+    [orders],
+  );
+  const filteredApproved = useMemo(() => {
+    const needle = debouncedQuery.trim().toLowerCase();
+    return approved.filter((order) => String(order.order_number).toLowerCase().includes(needle));
+  }, [approved, debouncedQuery]);
   const hasOrders = (orders?.length ?? 0) > 0;
 
   const start = async (orderId: string | number) => {
@@ -40,16 +51,44 @@ export function LoadingOverview() {
         <View className="px-5 pt-6">
           <ScreenTitle>Loading &amp; Scan</ScreenTitle>
 
+          <View className="mt-5 h-12 flex-row items-center rounded-xl border border-[#dfe3ee] px-3">
+            <Search size={18} color="#667085" />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search order number"
+              accessibilityLabel="Search order number"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              className="ml-2 h-full flex-1 font-lexend text-sm text-ink"
+            />
+            {query.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear order search"
+                hitSlop={8}
+                onPress={() => setQuery('')}
+              >
+                <X size={18} color="#667085" />
+              </Pressable>
+            ) : null}
+          </View>
+
           {isLoading ? (
             <ActivityIndicator className="mt-8" color="#0b218c" />
           ) : error ? (
             <Text className="mt-8 text-center text-sm text-red-600" onPress={reload}>{error}</Text>
-          ) : approved.length > 0 ? (
+          ) : filteredApproved.length > 0 ? (
             <View className="mt-5 gap-4">
-              {approved.map((order) => (
+              {filteredApproved.map((order) => (
                 <LoadingOrderCard key={order.id} order={order} onStart={() => start(order.id)} />
               ))}
             </View>
+          ) : approved.length > 0 ? (
+            <Text className="mt-8 text-center text-sm text-muted">
+              No approved orders match that order number.
+            </Text>
           ) : (
             <View className="items-center justify-center px-2" style={{ minHeight: 500 }}>
               <Image

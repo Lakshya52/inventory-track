@@ -152,7 +152,7 @@ export default function Dashboard() {
   }
 
   const s = data.stats;
-  const greeting = getGreeting();
+  // const greeting = getGreeting();
   const todayDate = getFormattedDate();
   const pendingOrders = data.pendingRequests || [];
   const recentLogs = (data.recentActivity || []).slice(0, 6);
@@ -165,7 +165,7 @@ export default function Dashboard() {
         <div>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              {greeting}, {user?.name || 'Administrator'}
+              {getGreeting()}, {user?.name || 'Administrator'}
             </h1>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />

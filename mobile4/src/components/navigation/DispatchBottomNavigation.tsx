@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { Box, FileText, House, QrCode, Truck } from 'lucide-react-native';
+import { Package, FileText, House, QrCode, Truck } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,8 +17,8 @@ interface DispatchTabConfig {
  */
 const DISPATCH_TABS: DispatchTabConfig[] = [
   { name: 'home', title: 'Home', Icon: House },
-  { name: 'batches', title: 'Batches', Icon: Box },
-  { name: 'qr-print', title: 'QR Labels', Icon: QrCode },
+  { name: 'batches', title: 'Batches', Icon: Package },
+  { name: 'qr-print', title: 'QR Status', Icon: QrCode },
   { name: 'dispatch', title: 'Dispatch', Icon: FileText },
   { name: 'loading', title: 'Loading', Icon: Truck },
 ];

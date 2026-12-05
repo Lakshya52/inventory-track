@@ -1230,13 +1230,13 @@ export default function DispatchWorkspaceOrders() {
 										className="input"
 										value={transporterName}
 										onChange={(event) => setTransporterName(event.target.value)}
-										placeholder="e.g. Ramesh Transport Co."
+										// placeholder="e.g. Ramesh Transport Co."
 										maxLength={150}
 									/>
 								</div>
 								<div>
 									<label className="input-label" htmlFor="transporter-mobile">
-										Transporter mobile number *
+										Driver mobile number *
 									</label>
 									<div className="relative">
 										<Phone
@@ -1248,7 +1248,7 @@ export default function DispatchWorkspaceOrders() {
 											className="input pl-9"
 											value={transporterMobile}
 											onChange={(event) => setTransporterMobile(event.target.value)}
-											placeholder="e.g. 98765 43210"
+											// placeholder="e.g. 98765 43210"
 											inputMode="tel"
 											maxLength={32}
 										/>
@@ -1263,7 +1263,7 @@ export default function DispatchWorkspaceOrders() {
 										className="input"
 										value={vehicleNumber}
 										onChange={(event) => setVehicleNumber(event.target.value)}
-										placeholder="e.g. MH-12-AB-1234"
+										// placeholder="e.g. MH-12-AB-1234"
 										maxLength={50}
 									/>
 								</div>
@@ -1276,7 +1276,7 @@ export default function DispatchWorkspaceOrders() {
 										className="input"
 										value={containerNumber}
 										onChange={(event) => setContainerNumber(event.target.value)}
-										placeholder="e.g. CONT-9021"
+										// placeholder="e.g. CONT-9021"
 										maxLength={100}
 									/>
 								</div>
